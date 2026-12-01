@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>05. D3.js Düşünür İlişki ve Etki Ağı — Anadolu Düşünce Atlası</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f3ec;
+      --panel: #ffffff;
+      --ink: #1f2421;
+      --muted: #5c665f;
+      --border: #dfd9cc;
+      --accent: #8b3a2b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    header p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+    select, button {
+      font-family: inherit;
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--ink);
+      cursor: pointer;
+    }
+    button:hover {
+      background: #efeae0;
+    }
+    .main {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+    }
+    #graph-container {
+      flex: 1;
+      position: relative;
+      min-width: 0;
+    }
+    svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .legend {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 11.5px;
+      line-height: 1.5;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    aside {
+      width: 340px;
+      max-width: 42vw;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 16px;
+      overflow-y: auto;
+      font-size: 13px;
+    }
+    aside h2 {
+      margin: 0 0 8px;
+      font-size: 15px;
+      color: var(--accent);
+    }
+    .meta-tag {
+      display: inline-block;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #f2ede2;
+      color: var(--ink);
+      margin: 0 4px 6px 0;
+      border: 1px solid var(--border);
+    }
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-top: 10px;
+      background: #fcfbf8;
+    }
+    .card h3 {
+      margin: 0 0 4px;
+      font-size: 12.5px;
+    }
+    .card p {
+      margin: 0 0 6px;
+      font-size: 12px;
+      color: var(--ink);
+      line-height: 1.45;
+    }
+    .card .sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .node-label {
+      font-size: 11px;
+      pointer-events: none;
+      fill: var(--ink);
+      font-weight: 600;
+      text-shadow: 0 1px 2px #fff, 0 -1px 2px #fff, 1px 0 2px #fff, -1px 0 2px #fff;
+    }
+    .link {
+      stroke-opacity: 0.65;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>05. D3.js Düşünür İlişki ve Etki Ağı</h1>
+      <p>Anadolu Düşünce Atlası — Düşünür, Yer ve İlişki Türü Etkileşim Ağı</p>
+    </div>
+    <div class="controls">
+      <label>
+        Katman:
+        <select id="katmanFilter">
+          <option value="ALL">Tüm Katmanlar</option>
+        </select>
+      </label>
+      <label>
+        Düşünür:
+        <select id="dusunurFilter">
+          <option value="ALL">Tüm Düşünürler</option>
+        </select>
+      </label>
+      <button id="resetBtn" type="button">Sıfırla</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div id="graph-container">
+      <svg id="network"></svg>
+      <div class="legend">
+        <div class="legend-item"><span class="dot" style="background:#8b3a2b;"></span> Düşünür Düğümü</div>
+        <div class="legend-item"><span class="dot" style="background:#1f5c68;"></span> Yer / Şehir Düğümü</div>
+        <div style="margin-top:4px; color:#5c665f;">Düğümleri sürükleyebilir, bağlantıya veya düğüme tıklayarak detay görebilirsin.</div>
+      </div>
+    </div>
+    <aside id="detailPanel">
+      <h2>İlişki Detayı</h2>
+      <p style="color:#5c665f; margin-top:0;">Ağdaki bir düşünür düğümüne, yer düğümüne veya bağlantı çizgisine tıklayarak tarihsel kayıtları ve kaynak notlarını inceleyebilirsin.</p>
+    </aside>
+  </div>
+
+  <script>
+    const rawData = {"nodes": [{"id": "D01", "label": "Ahi Evran", "group": "dusunur", "kayit_sayisi": 4, "yerler": ["Denizli", "Kayseri", "Konya", "Kırşehir"]}, {"id": "D02", "label": "Dâvûd-i Kayserî", "group": "dusunur", "kayit_sayisi": 3, "yerler": ["Karaman (Lârende)", "Kayseri", "İznik"]}, {"id": "D03", "label": "Hacı Bayrâm-ı Velî", "group": "dusunur", "kayit_sayisi": 4, "yerler": ["Ankara", "Bursa", "Kayseri", "Solfasol (Ankara)"]}, {"id": "D04", "label": "Hacı Bektâş-ı Velî", "group": "dusunur", "kayit_sayisi": 4, "yerler": ["Amasya", "Hacıbektaş (Sulucakarahöyük)", "Kayseri", "Kırşehir"]}, {"id": "D05", "label": "Mevlânâ Celâleddîn-i Rûmî", "group": "dusunur", "kayit_sayisi": 2, "yerler": ["Karaman (Lârende)", "Konya"]}, {"id": "D06", "label": "Molla Fenârî", "group": "dusunur", "kayit_sayisi": 4, "yerler": ["Bursa", "Karaman (Lârende)", "Konya", "İznik"]}, {"id": "D07", "label": "Sadreddin Konevî", "group": "dusunur", "kayit_sayisi": 2, "yerler": ["Konya", "Malatya"]}, {"id": "D08", "label": "Sirâceddin el-Urmevî", "group": "dusunur", "kayit_sayisi": 3, "yerler": ["Kayseri", "Konya", "Malatya"]}, {"id": "D09", "label": "Yûnus Emre", "group": "dusunur", "kayit_sayisi": 1, "yerler": ["Karaman (Lârende)"]}, {"id": "D10", "label": "İbnü'l-Arabî", "group": "dusunur", "kayit_sayisi": 3, "yerler": ["Konya", "Malatya", "Sivas"]}, {"id": "Y01", "label": "Konya", "group": "yer", "lat": 37.8746, "lon": 32.4932, "kayit_sayisi": 6, "dusunurler": ["Ahi Evran", "Mevlânâ Celâleddîn-i Rûmî", "Molla Fenârî", "Sadreddin Konevî", "Sirâceddin el-Urmevî", "İbnü'l-Arabî"]}, {"id": "Y02", "label": "Kayseri", "group": "yer", "lat": 38.7312, "lon": 35.4787, "kayit_sayisi": 5, "dusunurler": ["Ahi Evran", "Dâvûd-i Kayserî", "Hacı Bayrâm-ı Velî", "Hacı Bektâş-ı Velî", "Sirâceddin el-Urmevî"]}, {"id": "Y03", "label": "Malatya", "group": "yer", "lat": 38.3552, "lon": 38.3095, "kayit_sayisi": 3, "dusunurler": ["Sadreddin Konevî", "Sirâceddin el-Urmevî", "İbnü'l-Arabî"]}, {"id": "Y04", "label": "Karaman (Lârende)", "group": "yer", "lat": 37.1759, "lon": 33.2287, "kayit_sayisi": 4, "dusunurler": ["Dâvûd-i Kayserî", "Mevlânâ Celâleddîn-i Rûmî", "Molla Fenârî", "Yûnus Emre"]}, {"id": "Y05", "label": "İznik", "group": "yer", "lat": 40.429, "lon": 29.7208, "kayit_sayisi": 2, "dusunurler": ["Dâvûd-i Kayserî", "Molla Fenârî"]}, {"id": "Y06", "label": "Bursa", "group": "yer", "lat": 40.1885, "lon": 29.061, "kayit_sayisi": 2, "dusunurler": ["Hacı Bayrâm-ı Velî", "Molla Fenârî"]}, {"id": "Y07", "label": "Ankara", "group": "yer", "lat": 39.9334, "lon": 32.8597, "kayit_sayisi": 1, "dusunurler": ["Hacı Bayrâm-ı Velî"]}, {"id": "Y08", "label": "Kırşehir", "group": "yer", "lat": 39.1425, "lon": 34.1709, "kayit_sayisi": 2, "dusunurler": ["Ahi Evran", "Hacı Bektâş-ı Velî"]}, {"id": "Y09", "label": "Hacıbektaş (Sulucakarahöyük)", "group": "yer", "lat": 38.9406, "lon": 34.5617, "kayit_sayisi": 1, "dusunurler": ["Hacı Bektâş-ı Velî"]}, {"id": "Y10", "label": "Amasya", "group": "yer", "lat": 40.6499, "lon": 35.8353, "kayit_sayisi": 1, "dusunurler": ["Hacı Bektâş-ı Velî"]}, {"id": "Y11", "label": "Denizli", "group": "yer", "lat": 37.7765, "lon": 29.0864, "kayit_sayisi": 1, "dusunurler": ["Ahi Evran"]}, {"id": "Y12", "label": "Sivas", "group": "yer", "lat": 39.7477, "lon": 37.0179, "kayit_sayisi": 1, "dusunurler": ["İbnü'l-Arabî"]}, {"id": "Y14", "label": "Solfasol (Ankara)", "group": "yer", "lat": 39.985052, "lon": 32.903816, "kayit_sayisi": 1, "dusunurler": ["Hacı Bayrâm-ı Velî"]}], "links": [{"source": "D10", "target": "Y03", "kayit_id": "R01", "dusunur": "İbnü'l-Arabî", "yer": "Malatya", "iliski_turu": "ikamet / faaliyet", "aciklama": "1206'da Malatya'ya geldi; 1218'de yerleşti, evlendi, oğlu Sa'deddin büyük olasılıkla burada doğdu", "kanit_guveni": "Yüksek", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "Mahmud Erol Kılıç", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/ibnul-arabi-muhyiddin", "akademik_not": "Mevcut TDV biyografik kaydı esas alınmıştır; Malatya ikameti ile Konya'daki kalış/ziyaretin süreleri kaynakta verilen ihtiyat düzeyini aşacak biçimde kesinleştirilmemelidir.", "guven_kodu": 5}, {"source": "D10", "target": "Y01", "kayit_id": "R02", "dusunur": "İbnü'l-Arabî", "yer": "Konya", "iliski_turu": "ikamet / faaliyet", "aciklama": "Mecdüddin İshak'la Konya'ya gitti, bir süre kaldı; sonra yeniden döndü (1215 dolayı)", "kanit_guveni": "Orta-yüksek", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "Mahmud Erol Kılıç", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/ibnul-arabi-muhyiddin", "akademik_not": "TDV, Konya'ya gidişi ve dönüşü yaklaşık 1215 olarak verir; kalış süresi belirsizdir, yıl aralığı eklenmemelidir.", "guven_kodu": 4}, {"source": "D10", "target": "Y12", "kayit_id": "R03", "dusunur": "İbnü'l-Arabî", "yer": "Sivas", "iliski_turu": "seyahat", "aciklama": "Halep ve Sivas seyahatleri; Malatya yolunda Sivas'tan geçti", "kanit_guveni": "Orta", "dogrulama": "Kaynakla destekleniyor", "katman": "Seyahat / güzergâh bağlantıları", "kaynak_yazar": "Mahmud Erol Kılıç", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/ibnul-arabi-muhyiddin", "akademik_not": "Sivas, Malatya yolundaki seyahat güzergâhı olarak aktarılır; ikamet veya faaliyet yeri gibi sunulmamalıdır.", "guven_kodu": 3}, {"source": "D07", "target": "Y03", "kayit_id": "R04", "dusunur": "Sadreddin Konevî", "yer": "Malatya", "iliski_turu": "doğum", "aciklama": "606 (1209) civarında Malatya'da doğdu; babası Mecdüddin İshak", "kanit_guveni": "Yüksek", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "Ekrem Demirli", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/sadreddin-konevi", "akademik_not": "Malatya doğumu TDV biyografisine dayanır; doğum yılı yaklaşık (606/1209 civarı) verilmelidir.", "guven_kodu": 5}, {"source": "D07", "target": "Y01", "kayit_id": "R05", "dusunur": "Sadreddin Konevî", "yer": "Konya", "iliski_turu": "ikamet / faaliyet", "aciklama": "İbnü'l-Arabî'nin ölümünden sonra, muhtemelen 1241'de Konya'ya yerleşti", "kanit_guveni": "Yüksek", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "Ekrem Demirli", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/sadreddin-konevi", "akademik_not": "Konya'ya yerleşme tarihi (muhtemelen 1241) kaynakta ihtiyatla verildiğinden kesin tarih olarak sunulmamalıdır.", "guven_kodu": 5}, {"source": "D08", "target": "Y01", "kayit_id": "R06", "dusunur": "Sirâceddin el-Urmevî", "yer": "Konya", "iliski_turu": "görev / ikamet", "aciklama": "664 (1266) öncesinde Konya kadısı; Leṭâʾifü'l-ḥikme'yi 1257 sonunda II. İzzeddin Keykâvus'un hizmetinde yazdı; 682 (1283) Konya'da vefat", "kanit_guveni": "Yüksek", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "Mustafa Çağrıcı", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/siraceddin-el-urmevi", "akademik_not": "TDV biyografisi 1257 sonlarında Konya'da bulunduğunu, 1266 öncesinde Konya kadısı olduğunu ve 1283'te burada vefat ettiğini bildirir.", "guven_kodu": 5}, {"source": "D08", "target": "Y02", "kayit_id": "R07", "dusunur": "Sirâceddin el-Urmevî", "yer": "Kayseri", "iliski_turu": "görev", "aciklama": "Dâvûd-i Kayserî maddesine göre 1273'te Kayseri'den Konya'ya başkadı olarak tayin edildi", "kanit_guveni": "Orta-düşük", "dogrulama": "Kaynakta aktarılıyor; iki başkadılık tarihi uzlaşmamış", "katman": "İhtiyatlı / ek doğrulama gerektiren bağlantılar", "kaynak_yazar": "Mustafa Çağrıcı", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/siraceddin-el-urmevi", "akademik_not": "1273 (Dâvûd-i Kayserî md.) ve 1277 (Urmevî md.) iki ayrı başkadılık tarihidir; uzlaştırılmadan kesin görev kaydı veya hizmet süresi sunulmamalıdır.", "guven_kodu": 2}, {"source": "D08", "target": "Y03", "kayit_id": "R08", "dusunur": "Sirâceddin el-Urmevî", "yer": "Malatya", "iliski_turu": "ziyaret / tedris (menkıbe aktarımı)", "aciklama": "Menâkıb-ı Evhadüddîn anlatısına göre Evhadüddin ile tanışmak için Malatya'ya gitti; Sultan I. Alâeddin Keykubad tarafından karşılandı ve bir medresede tedrisle görevlendirildi.", "kanit_guveni": "Orta-düşük", "dogrulama": "Tekil menâkıbnâme aktarımı", "katman": "İhtiyatlı / ek doğrulama gerektiren bağlantılar", "kaynak_yazar": "Mustafa Çağrıcı", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/siraceddin-el-urmevi", "akademik_not": "Mevcut dosyadaki anlatı tek bir aktarım zincirine dayanıyor. Bağımsız akademik kaynakla desteklenmeden kesin ziyaret kaydı sayılmamalıdır.", "guven_kodu": 2}, {"source": "D02", "target": "Y02", "kayit_id": "R09", "dusunur": "Dâvûd-i Kayserî", "yer": "Kayseri", "iliski_turu": "doğum / eğitim", "aciklama": "~1260'ta doğdu (çoğu kaynakta Kayseri); öğrenimine Kayseri'de başladı, sonra Mısır", "kanit_guveni": "Orta-yüksek", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "Mehmet Bayrakdar", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/davud-i-kayseri", "akademik_not": "TDV, 1273 tayininden hareketle yaklaşık 1260 doğumunu çıkarır ve çoğu kaynağın Kayseri'yi gösterdiğini belirtir; Karaman alternatifi de not edilmelidir.", "guven_kodu": 4}, {"source": "D02", "target": "Y05", "kayit_id": "R10", "dusunur": "Dâvûd-i Kayserî", "yer": "İznik", "iliski_turu": "görev / vefat", "aciklama": "1336'da Orhan Gazi tarafından ilk Osmanlı medresesine müderris; ~15 yıl görevde; 751 (1350) vefat", "kanit_guveni": "Yüksek", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "Mehmet Bayrakdar", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/davud-i-kayseri", "akademik_not": "TDV, 1336'da İznik'te ilk Osmanlı medresesinde müderrisliğini bildirir. Mezarın yeri ise rivayet düzeyindedir; görev ve mezar kanıtları ayrı tutulmalıdır.", "guven_kodu": 5}, {"source": "D02", "target": "Y04", "kayit_id": "R11", "dusunur": "Dâvûd-i Kayserî", "yer": "Karaman (Lârende)", "iliski_turu": "atfedilen", "aciklama": "Bazı eserlerde doğum yeri olarak geçer", "kanit_guveni": "Düşük", "dogrulama": "Alternatif doğum yeri görüşü", "katman": "İhtiyatlı / ek doğrulama gerektiren bağlantılar", "kaynak_yazar": "Mehmet Bayrakdar", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/davud-i-kayseri", "akademik_not": "Bazı eserlerde doğum yeri Karaman olarak kaydedilir; TDV çoğunluğun Kayseri dediğini belirtir. Alternatif görüş olarak korunmalı, kesinleştirilmemelidir.", "guven_kodu": 1}, {"source": "D01", "target": "Y08", "kayit_id": "R12", "dusunur": "Ahi Evran", "yer": "Kırşehir", "iliski_turu": "ikamet / vefat", "aciklama": "Sonradan Kırşehir'e yerleşti, ölümüne kadar kaldı; zaviye ve türbe Kırşehir'de", "kanit_guveni": "Yüksek", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "İlhan Şahin", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/ahi-evran", "akademik_not": "TDV biyografisi Kırşehir'e yerleştiğini ve ölümüne kadar burada kaldığını bildirir. Yerleşim bağlantısı yüksek güvenlidir; türbenin bugünkü yeri ayrı bir yapı tarihi kaydıdır.", "guven_kodu": 5}, {"source": "D01", "target": "Y02", "kayit_id": "R13", "dusunur": "Ahi Evran", "yer": "Kayseri", "iliski_turu": "ikamet", "aciklama": "Bir müddet Kayseri'de ikamet etti", "kanit_guveni": "Orta", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "İlhan Şahin", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/ahi-evran", "akademik_not": "TDV, Kayseri'de bir müddet ikamet ettiğini bildirir; kalış tarihi ve süresi verilmediğinden tarih aralığı eklenmemelidir.", "guven_kodu": 3}, {"source": "D01", "target": "Y01", "kayit_id": "R14", "dusunur": "Ahi Evran", "yer": "Konya", "iliski_turu": "ikamet", "aciklama": "Bir müddet Konya'da ikamet etti", "kanit_guveni": "Orta", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "İlhan Şahin", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/ahi-evran", "akademik_not": "TDV, Konya'da bir müddet ikamet ettiğini bildirir; kalış tarihi ve süresi verilmediğinden tarih aralığı eklenmemelidir.", "guven_kodu": 3}, {"source": "D01", "target": "Y11", "kayit_id": "R15", "dusunur": "Ahi Evran", "yer": "Denizli", "iliski_turu": "ikamet", "aciklama": "Bir müddet Denizli'de ikamet etti", "kanit_guveni": "Orta", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "İlhan Şahin", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/ahi-evran", "akademik_not": "TDV, Denizli'de bir müddet ikamet ettiğini bildirir; atlasta Denizli'yi yalnız bu kayıt taşır, tarih aralığı eklenmemelidir.", "guven_kodu": 3}, {"source": "D04", "target": "Y09", "kayit_id": "R16", "dusunur": "Hacı Bektâş-ı Velî", "yer": "Hacıbektaş (Sulucakarahöyük)", "iliski_turu": "ikamet / vefat", "aciklama": "Sulucakarahöyük'e yerleşip dergâhını kurdu; ö. 669/1271 [?] (TDV soru işaretiyle verir)", "kanit_guveni": "Orta", "dogrulama": "Tarihsel çekirdek / ihtiyatlı", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "Ahmet Yaşar Ocak", "kaynak_turu": "TDV İslâm Ansiklopedisi; Vilâyetnâme maddesi", "kaynak_url": "https://islamansiklopedisi.org.tr/haci-bektas-i-veli", "akademik_not": "Sulucakarahöyük/Hacıbektaş bağlantısı TDV'de merkezî yer olarak aktarılır. 1271 vefat tarihi ihtiyat işaretiyle verildiğinden kesinleştirilmemeli; dergâhın sonraki gelişimi biyografiden ayrı tutulmalıdır.", "guven_kodu": 3}, {"source": "D04", "target": "Y10", "kayit_id": "R17", "dusunur": "Hacı Bektâş-ı Velî", "yer": "Amasya", "iliski_turu": "atfedilen", "aciklama": "Vilâyetnâme geleneğine göre Anadolu'da önce Amasya'ya yerleşti", "kanit_guveni": "Düşük", "dogrulama": "Menkıbevî / geleneksel atıf", "katman": "Menkıbevî ve geleneksel bağlantılar", "kaynak_yazar": "T.C. Kültür ve Turizm Bakanlığı (kurumsal sayfa)", "kaynak_turu": "Kültür ve Turizm Bakanlığı web sayfası", "kaynak_url": "https://www.ktb.gov.tr/EN-118961/haci-bektas-veli.html", "akademik_not": "Amasya bağlantısı Vilâyetnâme anlatısına dayanır; tarihsel biyografik konum gibi sunulmamalı, yalnızca menkıbevî/geleneksel katmanda gösterilmelidir. Kaynak bağlantısı Kültür ve Turizm Bakanlığı sayfasıdır; TDV maddesi tarihsel-menkıbevî kaynak ayrımını destekler, ancak bu üç şehir bağlantısının her birini bağımsız biçimde doğrulamaz.", "guven_kodu": 1}, {"source": "D04", "target": "Y08", "kayit_id": "R18", "dusunur": "Hacı Bektâş-ı Velî", "yer": "Kırşehir", "iliski_turu": "atfedilen", "aciklama": "Vilâyetnâme geleneğinde Amasya'dan sonra Kırşehir; Ahi Evran'la ilişkisi anlatılır", "kanit_guveni": "Düşük", "dogrulama": "Menkıbevî / geleneksel atıf", "katman": "Menkıbevî ve geleneksel bağlantılar", "kaynak_yazar": "T.C. Kültür ve Turizm Bakanlığı (kurumsal sayfa)", "kaynak_turu": "Kültür ve Turizm Bakanlığı web sayfası", "kaynak_url": "https://www.ktb.gov.tr/EN-118961/haci-bektas-veli.html", "akademik_not": "Kırşehir bağlantısı (Ahi Evran ile ilişki anlatısı dahil) Vilâyetnâme geleneğine dayanır; Ahi Evran'ın tarihsel Kırşehir kaydıyla (R12) karıştırılmamalıdır. Kaynak bağlantısı Kültür ve Turizm Bakanlığı sayfasıdır; TDV maddesi tarihsel-menkıbevî kaynak ayrımını destekler, ancak bu üç şehir bağlantısının her birini bağımsız biçimde doğrulamaz.", "guven_kodu": 1}, {"source": "D04", "target": "Y02", "kayit_id": "R19", "dusunur": "Hacı Bektâş-ı Velî", "yer": "Kayseri", "iliski_turu": "atfedilen", "aciklama": "Vilâyetnâme geleneğinde Kayseri'de bulunduğu anlatılır", "kanit_guveni": "Düşük", "dogrulama": "Menkıbevî / geleneksel atıf", "katman": "Menkıbevî ve geleneksel bağlantılar", "kaynak_yazar": "T.C. Kültür ve Turizm Bakanlığı (kurumsal sayfa)", "kaynak_turu": "Kültür ve Turizm Bakanlığı web sayfası", "kaynak_url": "https://www.ktb.gov.tr/EN-118961/haci-bektas-veli.html", "akademik_not": "Kayseri bağlantısı Vilâyetnâme anlatısına dayanır; tarihsel biyografik konum gibi sunulmamalı, yalnızca menkıbevî/geleneksel katmanda gösterilmelidir. Kaynak bağlantısı Kültür ve Turizm Bakanlığı sayfasıdır; TDV maddesi tarihsel-menkıbevî kaynak ayrımını destekler, ancak bu üç şehir bağlantısının her birini bağımsız biçimde doğrulamaz.", "guven_kodu": 1}, {"source": "D09", "target": "Y04", "kayit_id": "R21", "dusunur": "Yûnus Emre", "yer": "Karaman (Lârende)", "iliski_turu": "atfedilen mülk / belgesel kayıt", "aciklama": "TDV'nin aktardığı 924/1518 tarihli Konya Defteri kaydında, Yûnus Emre adlı kişinin Karamanoğlu İbrâhim Bey'den Lârende'de Yerce adlı araziyi satın aldığı belirtilir.", "kanit_guveni": "Orta-düşük", "dogrulama": "Belgesel kayıt; kişi özdeşliği ihtilaflı", "katman": "İhtiyatlı / ek doğrulama gerektiren bağlantılar", "kaynak_yazar": "Mustafa Tatcı", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/yunus-emre", "akademik_not": "TDV maddesi Karaman'da arazi satın alma bilgisini aktarır; ancak belgede adı geçen kişinin şair Yûnus Emre olup olmadığı bilinmemektedir. İlişki ihtiyatlı katmanda tutulmalıdır.", "guven_kodu": 2}, {"source": "D03", "target": "Y07", "kayit_id": "R22", "dusunur": "Hacı Bayrâm-ı Velî", "yer": "Ankara", "iliski_turu": "doğum (şehir ölçeği) / görev / vefat", "aciklama": "TDV biyografisi Hacı Bayrâm-ı Velî'nin XIV. yüzyılın ilk yarısında Ankara'da doğduğunu bildirir; Ankara'da müderrislik yaptığı ve burada vefat ettiği sonraki biyografik kaynaklarda aktarılır.", "kanit_guveni": "Orta-yüksek", "dogrulama": "Kaynakla destekleniyor; ayrıntı ihtiyatlı", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "Nihat Azamat", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/haci-bayram-i-veli", "akademik_not": "TDV maddesi Ankara doğumunu açıkça bildirir; Solfasol ayrıntısı geç dönem kaynak aktarımı olarak ayrı kayda alınmıştır.", "guven_kodu": 4}, {"source": "D03", "target": "Y02", "kayit_id": "R23", "dusunur": "Hacı Bayrâm-ı Velî", "yer": "Kayseri", "iliski_turu": "eğitim / intisap", "aciklama": "Şeyh Hamîdüddin Aksarâyî'ye (Somuncu Baba) intisap için Kayseri'ye gitti; 1392 civarı", "kanit_guveni": "Orta-düşük", "dogrulama": "Geç dönem biyografik aktarım", "katman": "İhtiyatlı / ek doğrulama gerektiren bağlantılar", "kaynak_yazar": "Nihat Azamat", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/haci-bayram-i-veli", "akademik_not": "Somuncu Baba'ya intisap için Kayseri'ye gidiş biyografik kaynaklarda aktarılır; anlatıdaki kaynak farklılıkları nedeniyle orta güvenle gösterilmelidir.", "guven_kodu": 2}, {"source": "D03", "target": "Y06", "kayit_id": "R24", "dusunur": "Hacı Bayrâm-ı Velî", "yer": "Bursa", "iliski_turu": "ikamet", "aciklama": "1394-1397 arasında şeyhiyle Bursa'da bulundu", "kanit_guveni": "Orta-düşük", "dogrulama": "İkincil kaynak; ek doğrulama gerekli", "katman": "İhtiyatlı / ek doğrulama gerektiren bağlantılar", "kaynak_yazar": "—", "kaynak_turu": "Makale (DergiPark), ikincil kaynak", "kaynak_url": "https://dergipark.org.tr/tr/download/article-file/113970", "akademik_not": "Bursa'da bulunma bilgisi akademik ikincil çalışmalarda aktarılır; kesin tarih aralığı ve güzergâh kesin biyografik veri gibi sunulmamalıdır.", "guven_kodu": 2}, {"source": "D06", "target": "Y06", "kayit_id": "R25", "dusunur": "Molla Fenârî", "yer": "Bursa", "iliski_turu": "görev", "aciklama": "Manastır Medresesi müderrisliği; II. Murad'ca 1425'te müftülüğe tayin", "kanit_guveni": "Yüksek", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "İbrahim Hakkı Aydın", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/molla-fenari", "akademik_not": "TDV maddesi Bursa'daki müderrislik, kadılık ve müftülük görevlerini aktarır.", "guven_kodu": 5}, {"source": "D06", "target": "Y04", "kayit_id": "R26", "dusunur": "Molla Fenârî", "yer": "Karaman (Lârende)", "iliski_turu": "ikamet / görev", "aciklama": "1404'te Karamanoğlu Mehmed Bey'le Karaman'a gitti; sonra Karaman'dan Bursa'ya döndü", "kanit_guveni": "Orta-yüksek", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "İbrahim Hakkı Aydın", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/molla-fenari", "akademik_not": "TDV maddesi Molla Fenârî'nin Mehmed Bey'le Karaman'a gittiğini ve burada on yıldan fazla ders verdiğini açıkça bildirir.", "guven_kodu": 4}, {"source": "D06", "target": "Y01", "kayit_id": "R27", "dusunur": "Molla Fenârî", "yer": "Konya", "iliski_turu": "uğrak", "aciklama": "Mısır dönüşünde Konya ve Karaman'a uğradı", "kanit_guveni": "Orta-düşük", "dogrulama": "Uğrak bilgisi; ikincil ayrıntı", "katman": "İhtiyatlı / ek doğrulama gerektiren bağlantılar", "kaynak_yazar": "İbrahim Hakkı Aydın", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/molla-fenari", "akademik_not": "TDV maddesi Mısır seyahati dönüşünde Konya ve Karaman'a uğradığını aktarır; Konya ilişkisi görev veya ikamet değil, uğrak olarak kalmalıdır.", "guven_kodu": 2}, {"source": "D05", "target": "Y01", "kayit_id": "R28", "dusunur": "Mevlânâ Celâleddîn-i Rûmî", "yer": "Konya", "iliski_turu": "ikamet / faaliyet / vefat", "aciklama": "Konya'da yaşadı ve vefat etti (1273); türbe Mevlânâ Külliyesi'nde", "kanit_guveni": "Yüksek", "dogrulama": "Kaynakla destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "Reşat Öngören", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/mevlana-celaleddin-i-rumi", "akademik_not": "TDV biyografisi Mevlânâ'nın Konya'da yaşadığını, faaliyet gösterdiğini ve burada vefat ettiğini destekler.", "guven_kodu": 5}, {"source": "D05", "target": "Y04", "kayit_id": "R29", "dusunur": "Mevlânâ Celâleddîn-i Rûmî", "yer": "Karaman (Lârende)", "iliski_turu": "ikamet / eğitim / aile", "aciklama": "TDV maddesinde Eflâkî'nin aktarımına göre Bahâeddin Veled ailesiyle Lârende'ye (Karaman) gitmiş; Mevlânâ burada eğitim görmüş ve Gevher Hatun'la evlenmiştir.", "kanit_guveni": "Orta-düşük", "dogrulama": "Kaynakla destekleniyor; kronoloji ihtiyatlı", "katman": "İhtiyatlı / ek doğrulama gerektiren bağlantılar", "kaynak_yazar": "Reşat Öngören", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/mevlana-celaleddin-i-rumi", "akademik_not": "Eflâkî anlatısı Karaman/Lârende'de kalış, eğitim ve evlilik bağlantısı verir; TDV maddesi tarihlerin kendi içinde uyuşmadığına dikkat çeker.", "guven_kodu": 2}, {"source": "D03", "target": "Y14", "kayit_id": "R30", "dusunur": "Hacı Bayrâm-ı Velî", "yer": "Solfasol (Ankara)", "iliski_turu": "doğum yeri atfı", "aciklama": "Lâmiî Çelebi'nin XVI. yüzyıldaki aktarımına göre Hacı Bayrâm-ı Velî Ankara yakınındaki Solfasol köyünde doğmuştur.", "kanit_guveni": "Orta-düşük", "dogrulama": "Geç dönem kaynak aktarımı", "katman": "İhtiyatlı / ek doğrulama gerektiren bağlantılar", "kaynak_yazar": "Nihat Azamat", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/haci-bayram-i-veli", "akademik_not": "Solfasol ayrıntısı TDV maddesinde Lâmiî'nin Nefehât Tercümesi aktarımına dayandırılır; Ankara şehir ölçeğindeki R22 kaydından ayrı tutulur.", "guven_kodu": 2}, {"source": "D06", "target": "Y05", "kayit_id": "R31", "dusunur": "Molla Fenârî", "yer": "İznik", "iliski_turu": "eğitim", "aciklama": "İlk öğrenimini babasının yanında tamamladıktan sonra İznik'te Alâeddin Ali Esved'in derslerine devam etti.", "kanit_guveni": "Yüksek", "dogrulama": "Kaynakla doğrudan destekleniyor", "katman": "Tarihsel bağlantılar", "kaynak_yazar": "İbrahim Hakkı Aydın", "kaynak_turu": "TDV İslâm Ansiklopedisi", "kaynak_url": "https://islamansiklopedisi.org.tr/molla-fenari", "akademik_not": "TDV maddesinde İznik'te Alâeddin Ali Esved'in derslerine devam ettiği açıkça yazılıdır.", "guven_kodu": 5}]};
+
+    const katmanSelect = document.getElementById("katmanFilter");
+    const dusunurSelect = document.getElementById("dusunurFilter");
+    const resetBtn = document.getElementById("resetBtn");
+    const detailPanel = document.getElementById("detailPanel");
+
+    const katmanlar = [...new Set(rawData.links.map(d => d.katman).filter(Boolean))];
+    katmanlar.forEach(k => {
+      const opt = document.createElement("option");
+      opt.value = k;
+      opt.textContent = k;
+      katmanSelect.appendChild(opt);
+    });
+
+    const dusunurler = rawData.nodes.filter(n => n.group === "dusunur").sort((a,b) => a.label.localeCompare(b.label, "tr"));
+    dusunurler.forEach(d => {
+      const opt = document.createElement("option");
+      opt.value = d.id;
+      opt.textContent = d.label;
+      dusunurSelect.appendChild(opt);
+    });
+
+    const svg = d3.select("#network");
+    const container = document.getElementById("graph-container");
+    const width = container.clientWidth || 900;
+    const height = container.clientHeight || 600;
+
+    const g = svg.append("g");
+    svg.call(d3.zoom().scaleExtent([0.3, 4]).on("zoom", (event) => {
+      g.attr("transform", event.transform);
+    }));
+
+    const simulation = d3.forceSimulation(rawData.nodes)
+      .force("link", d3.forceLink(rawData.links).id(d => d.id).distance(115))
+      .force("charge", d3.forceManyBody().strength(-260))
+      .force("center", d3.forceCenter(width / 2, height / 2))
+      .force("collide", d3.forceCollide().radius(28));
+
+    const link = g.append("g")
+      .attr("class", "links")
+      .selectAll("line")
+      .data(rawData.links)
+      .join("line")
+      .attr("class", "link")
+      .attr("stroke", d => d.katman === "Tarihsel bağlantılar" ? "#2d6a4f" : (d.katman === "Menkıbevî ve geleneksel bağlantılar" ? "#9c6644" : "#6c757d"))
+      .attr("stroke-width", d => Math.max(1.5, (d.guven_kodu || 2) * 0.7))
+      .style("cursor", "pointer")
+      .on("click", (_, d) => renderLinkDetail(d));
+
+    const node = g.append("g")
+      .attr("class", "nodes")
+      .selectAll("g")
+      .data(rawData.nodes)
+      .join("g")
+      .style("cursor", "pointer")
+      .call(d3.drag()
+        .on("start", (event, d) => {
+          if (!event.active) simulation.alphaTarget(0.3).restart();
+          d.fx = d.x; d.fy = d.y;
+        })
+        .on("drag", (event, d) => {
+          d.fx = event.x; d.fy = event.y;
+        })
+        .on("end", (event, d) => {
+          if (!event.active) simulation.alphaTarget(0);
+          d.fx = null; d.fy = null;
+        })
+      )
+      .on("click", (_, d) => renderNodeDetail(d));
+
+    node.append("circle")
+      .attr("r", d => d.group === "dusunur" ? 11 + Math.min(d.kayit_sayisi * 2, 10) : 8 + Math.min(d.kayit_sayisi * 1.8, 10))
+      .attr("fill", d => d.group === "dusunur" ? "#8b3a2b" : "#1f5c68")
+      .attr("stroke", "#ffffff")
+      .attr("stroke-width", 2);
+
+    node.append("text")
+      .attr("class", "node-label")
+      .attr("dy", -15)
+      .attr("text-anchor", "middle")
+      .text(d => d.label);
+
+    simulation.on("tick", () => {
+      link
+        .attr("x1", d => d.source.x)
+        .attr("y1", d => d.source.y)
+        .attr("x2", d => d.target.x)
+        .attr("y2", d => d.target.y);
+      node.attr("transform", d => `translate(${d.x},${d.y})`);
+    });
+
+    function renderLinkDetail(d) {
+      detailPanel.innerHTML = `
+        <h2>${d.dusunur} ↔ ${d.yer}</h2>
+        <div>
+          <span class="meta-tag">${d.kayit_id}</span>
+          <span class="meta-tag">${d.iliski_turu}</span>
+          <span class="meta-tag">Güven: ${d.kanit_guveni} (${d.guven_kodu}/5)</span>
+        </div>
+        <div class="card">
+          <h3>Tarihsel Açıklama</h3>
+          <p>${d.aciklama}</p>
+          <div class="sub"><strong>Katman:</strong> ${d.katman}</div>
+          <div class="sub"><strong>Doğrulama:</strong> ${d.dogrulama}</div>
+        </div>
+        <div class="card">
+          <h3>Kaynak &amp; Akademik Not</h3>
+          <p>${d.akademik_not || "-"}</p>
+          <div class="sub"><strong>Kaynak:</strong> ${d.kaynak_yazari} — ${d.kaynak_turu}</div>
+          ${d.kaynak_url ? `<div class="sub" style="margin-top:4px;"><a href="${d.kaynak_url}" target="_blank" rel="noopener">Kaynak Bağlantısı</a></div>` : ""}
+        </div>
+      `;
+    }
+
+    function renderNodeDetail(d) {
+      const related = rawData.links.filter(l => (l.source.id || l.source) === d.id || (l.target.id || l.target) === d.id);
+      const cardsHtml = related.map(l => `
+        <div class="card">
+          <h3>${l.kayit_id} · ${l.dusunur} — ${l.yer} (${l.iliski_turu})</h3>
+          <p>${l.aciklama}</p>
+          <div class="sub">Kanıt Güveni: ${l.kanit_guveni} · Kaynak: ${l.kaynak_yazari}</div>
+        </div>
+      `).join("");
+
+      detailPanel.innerHTML = `
+        <h2>${d.label}</h2>
+        <div>
+          <span class="meta-tag">${d.group === "dusunur" ? "Düşünür" : "Yer / Şehir"}</span>
+          <span class="meta-tag">${related.length} Kayıt</span>
+        </div>
+        ${cardsHtml}
+      `;
+    }
+
+    function applyFilters() {
+      const kVal = katmanSelect.value;
+      const dVal = dusunurSelect.value;
+
+      link.style("display", l => {
+        const sId = l.source.id || l.source;
+        const tId = l.target.id || l.target;
+        const matchK = kVal === "ALL" || l.katman === kVal;
+        const matchD = dVal === "ALL" || sId === dVal || tId === dVal;
+        return (matchK && matchD) ? null : "none";
+      });
+
+      const activeNodeIds = new Set();
+      rawData.links.forEach(l => {
+        const sId = l.source.id || l.source;
+        const tId = l.target.id || l.target;
+        const matchK = kVal === "ALL" || l.katman === kVal;
+        const matchD = dVal === "ALL" || sId === dVal || tId === dVal;
+        if (matchK && matchD) {
+          activeNodeIds.add(sId);
+          activeNodeIds.add(tId);
+        }
+      });
+
+      node.style("display", n => activeNodeIds.has(n.id) ? null : "none");
+    }
+
+    katmanSelect.addEventListener("change", applyFilters);
+    dusunurSelect.addEventListener("change", applyFilters);
+    resetBtn.addEventListener("click", () => {
+      katmanSelect.value = "ALL";
+      dusunurSelect.value = "ALL";
+      applyFilters();
+    });
+  </script>
+</body>
+</html>
